@@ -895,7 +895,7 @@ window.EQE = window.EQE || {};
    * Chrome verlangt für die Abfrage eine frische Benutzeraktion; ist sie abgelaufen oder wird die Abfrage abgelehnt,
    * zeigen wir ein Fenster mit „Erlaubnis erteilen“ und „Ordner neu wählen“ (der Ordner-Dialog gibt immer Schreibrecht).
    */
-  async function ensureWrite(handle) {
+  async function ensureWrite(handle, allowZip) {
     const opts = { mode: "readwrite" };
     if (!handle.queryPermission) return handle; // z. B. Browser-interner Speicher
     let state = "?";
@@ -940,6 +940,7 @@ window.EQE = window.EQE || {};
                 msg.textContent = e && e.name === "AbortError" ? "Auswahl abgebrochen." : "Fehler: " + (e && e.message);
               }
             } }),
+            allowZip ? EQE.h("button", { class: "btn", type: "button", title: "Lädt die geänderten Dateien mit ihrem Ordnerpfad als ZIP herunter – zum Entpacken in den Projektordner", text: "Als ZIP herunterladen", onclick: () => done("zip") }) : null,
             EQE.h("button", { class: "btn", type: "button", text: "Abbrechen", onclick: () => done(null) }),
           ]),
         ]),
@@ -963,7 +964,11 @@ window.EQE = window.EQE || {};
       return null;
     }
     let root = rootHandle;
-    if (root) root = await ensureWrite(root);
+    if (root) root = await ensureWrite(root, true);
+    if (root === "zip") {
+      downloadZip(true);
+      return null;
+    }
     if (!root) {
       try {
         root = await window.showDirectoryPicker({ mode: "readwrite", id: "eqe-project" });
@@ -985,7 +990,11 @@ window.EQE = window.EQE || {};
       (dels.length ? "\n\n" + dels.slice(0, 12).map((d) => "– " + d.path).join("\n") + more(dels.length) : "") +
       "\n\nFortfahren?";
     if (!window.confirm(msg)) return null;
-    const writable = await ensureWrite(root);
+    const writable = await ensureWrite(root, true);
+    if (writable === "zip") {
+      downloadZip(true);
+      return null;
+    }
     if (!writable) {
       EQE.toast("Kein Schreibrecht für den Ordner erteilt – nichts geschrieben. Nochmal speichern und im Fenster „Ordner neu wählen …“ nutzen.", true);
       return null;
