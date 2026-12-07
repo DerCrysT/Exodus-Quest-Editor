@@ -891,40 +891,56 @@ window.EQE = window.EQE || {};
   }
 
   /**
-   * Schreibrecht für einen Ordner sicherstellen. Chrome verlangt für die Abfrage eine frische Benutzeraktion
-   * (wenige Sekunden nach dem Klick); ist sie abgelaufen (z. B. nach einem Bestätigungsdialog), zeigen wir einen Knopf an.
+   * Schreibrecht für einen Ordner sicherstellen. Liefert das (ggf. neu gewählte) Handle oder null.
+   * Chrome verlangt für die Abfrage eine frische Benutzeraktion; ist sie abgelaufen oder wird die Abfrage abgelehnt,
+   * zeigen wir ein Fenster mit „Erlaubnis erteilen“ und „Ordner neu wählen“ (der Ordner-Dialog gibt immer Schreibrecht).
    */
   async function ensureWrite(handle) {
     const opts = { mode: "readwrite" };
-    if (!handle.queryPermission) return true; // z. B. Browser-interner Speicher
+    if (!handle.queryPermission) return handle; // z. B. Browser-interner Speicher
+    let state = "?";
     try {
-      if ((await handle.queryPermission(opts)) === "granted") return true;
+      state = await handle.queryPermission(opts);
+      if (state === "granted") return handle;
     } catch (e) {
-      /* weiter */
+      state = "Fehler: " + (e && e.message);
     }
     try {
-      if ((await handle.requestPermission(opts)) === "granted") return true;
+      state = await handle.requestPermission(opts);
+      if (state === "granted") return handle;
     } catch (e) {
-      /* braucht frische Aktivierung -> Knopf */
+      state = "Fehler: " + (e && e.message);
     }
     return new Promise((resolve) => {
       const done = (v) => {
         overlay.remove();
         resolve(v);
       };
+      const msg = EQE.h("p", { class: "muted small", text: "" });
       const overlay = EQE.h("div", { class: "modal-backdrop" }, [
-        EQE.h("div", { class: "modal", style: "max-width:460px;padding:16px" }, [
-          EQE.h("div", { class: "modal-head" }, [EQE.h("span", { text: "Schreibrecht für den Ordner erteilen" })]),
-          EQE.h("p", { text: "Der Browser braucht für „" + handle.name + "“ noch einmal deine ausdrückliche Erlaubnis zum Schreiben. Bitte klicke auf „Erlaubnis erteilen“ und bestätige danach die Browser-Abfrage." }),
+        EQE.h("div", { class: "modal", style: "max-width:520px;padding:16px" }, [
+          EQE.h("div", { class: "modal-head" }, [EQE.h("span", { text: "Schreibrecht für den Ordner nötig" })]),
+          EQE.h("p", { text: "Der Browser erlaubt das Schreiben in „" + handle.name + "“ gerade nicht (Status: " + state + "). Du hast zwei Möglichkeiten:" }),
+          EQE.h("ul", {}, [EQE.h("li", { text: "„Erlaubnis erteilen“ und die Browser-Abfrage bestätigen." }), EQE.h("li", { text: "„Ordner neu wählen …“ und den Projektordner im Dialog auswählen – das gibt dem Editor sicher Schreibrecht." })]),
+          msg,
           EQE.h("div", { class: "toolbar" }, [
-            EQE.h("button", { class: "btn primary", type: "button", text: "Erlaubnis erteilen", onclick: async () => {
+            EQE.h("button", { class: "btn", type: "button", text: "Erlaubnis erteilen", onclick: async () => {
               try {
-                done((await handle.requestPermission(opts)) === "granted");
+                if ((await handle.requestPermission(opts)) === "granted") return done(handle);
+                msg.textContent = "Der Browser hat die Erlaubnis nicht erteilt – bitte „Ordner neu wählen …“ nutzen.";
               } catch (e) {
-                done(false);
+                msg.textContent = "Fehler: " + (e && e.message) + " – bitte „Ordner neu wählen …“ nutzen.";
               }
             } }),
-            EQE.h("button", { class: "btn", type: "button", text: "Abbrechen", onclick: () => done(false) }),
+            EQE.h("button", { class: "btn primary", type: "button", text: "Ordner neu wählen …", onclick: async () => {
+              try {
+                const dir = await window.showDirectoryPicker({ mode: "readwrite", id: "eqe-project" });
+                done(dir);
+              } catch (e) {
+                msg.textContent = e && e.name === "AbortError" ? "Auswahl abgebrochen." : "Fehler: " + (e && e.message);
+              }
+            } }),
+            EQE.h("button", { class: "btn", type: "button", text: "Abbrechen", onclick: () => done(null) }),
           ]),
         ]),
       ]);
@@ -947,7 +963,7 @@ window.EQE = window.EQE || {};
       return null;
     }
     let root = rootHandle;
-    if (root && !(await ensureWrite(root))) root = null;
+    if (root) root = await ensureWrite(root);
     if (!root) {
       try {
         root = await window.showDirectoryPicker({ mode: "readwrite", id: "eqe-project" });
@@ -969,10 +985,12 @@ window.EQE = window.EQE || {};
       (dels.length ? "\n\n" + dels.slice(0, 12).map((d) => "– " + d.path).join("\n") + more(dels.length) : "") +
       "\n\nFortfahren?";
     if (!window.confirm(msg)) return null;
-    if (!(await ensureWrite(root))) {
-      EQE.toast("Kein Schreibrecht für den Ordner erteilt – nichts geschrieben. Nochmal speichern und die Erlaubnis bestätigen (oder „Projektordner verbinden…“ neu wählen).", true);
+    const writable = await ensureWrite(root);
+    if (!writable) {
+      EQE.toast("Kein Schreibrecht für den Ordner erteilt – nichts geschrieben. Nochmal speichern und im Fenster „Ordner neu wählen …“ nutzen.", true);
       return null;
     }
+    root = writable;
     rootHandle = root;
 
     const rel = (p) => {
@@ -1055,7 +1073,9 @@ window.EQE = window.EQE || {};
   /** Dateien in den verbundenen lokalen Projektordner schreiben (files: [{path: relativ zum Ordner, data: String|ArrayBuffer}]). */
   async function writeLocal(files) {
     if (!rootHandle || !files.length) return 0;
-    if (!(await ensureWrite(rootHandle))) throw new Error("Keine Schreibberechtigung für den lokalen Ordner.");
+    const wh = await ensureWrite(rootHandle);
+    if (!wh) throw new Error("Keine Schreibberechtigung für den lokalen Ordner.");
+    rootHandle = wh;
     let n = 0;
     for (const f of files) {
       const segs = f.path.split("/").filter((x) => x);
