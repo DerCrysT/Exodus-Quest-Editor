@@ -872,6 +872,48 @@ window.EQE = window.EQE || {};
     return firsts.length && firsts.every((f) => f === firsts[0]) ? firsts[0] : null;
   }
 
+  /**
+   * Schreibrecht für einen Ordner sicherstellen. Chrome verlangt für die Abfrage eine frische Benutzeraktion
+   * (wenige Sekunden nach dem Klick); ist sie abgelaufen (z. B. nach einem Bestätigungsdialog), zeigen wir einen Knopf an.
+   */
+  async function ensureWrite(handle) {
+    const opts = { mode: "readwrite" };
+    if (!handle.queryPermission) return true; // z. B. Browser-interner Speicher
+    try {
+      if ((await handle.queryPermission(opts)) === "granted") return true;
+    } catch (e) {
+      /* weiter */
+    }
+    try {
+      if ((await handle.requestPermission(opts)) === "granted") return true;
+    } catch (e) {
+      /* braucht frische Aktivierung -> Knopf */
+    }
+    return new Promise((resolve) => {
+      const done = (v) => {
+        overlay.remove();
+        resolve(v);
+      };
+      const overlay = EQE.h("div", { class: "modal-backdrop" }, [
+        EQE.h("div", { class: "modal", style: "max-width:460px;padding:16px" }, [
+          EQE.h("div", { class: "modal-head" }, [EQE.h("span", { text: "Schreibrecht für den Ordner erteilen" })]),
+          EQE.h("p", { text: "Der Browser braucht für „" + handle.name + "“ noch einmal deine ausdrückliche Erlaubnis zum Schreiben. Bitte klicke auf „Erlaubnis erteilen“ und bestätige danach die Browser-Abfrage." }),
+          EQE.h("div", { class: "toolbar" }, [
+            EQE.h("button", { class: "btn primary", type: "button", text: "Erlaubnis erteilen", onclick: async () => {
+              try {
+                done((await handle.requestPermission(opts)) === "granted");
+              } catch (e) {
+                done(false);
+              }
+            } }),
+            EQE.h("button", { class: "btn", type: "button", text: "Abbrechen", onclick: () => done(false) }),
+          ]),
+        ]),
+      ]);
+      document.body.appendChild(overlay);
+    });
+  }
+
   async function saveToFolder() {
     if (!canWriteFolder()) {
       EQE.toast("Dein Browser kann nicht direkt in Ordner schreiben – bitte Chrome/Edge nutzen oder das ZIP verwenden.", true);
@@ -887,11 +929,7 @@ window.EQE = window.EQE || {};
       return null;
     }
     let root = rootHandle;
-    try {
-      if (root && (await root.requestPermission({ mode: "readwrite" })) !== "granted") root = null;
-    } catch (e) {
-      root = null;
-    }
+    if (root && !(await ensureWrite(root))) root = null;
     if (!root) {
       try {
         root = await window.showDirectoryPicker({ mode: "readwrite", id: "eqe-project" });
@@ -913,6 +951,10 @@ window.EQE = window.EQE || {};
       (dels.length ? "\n\n" + dels.slice(0, 12).map((d) => "– " + d.path).join("\n") + more(dels.length) : "") +
       "\n\nFortfahren?";
     if (!window.confirm(msg)) return null;
+    if (!(await ensureWrite(root))) {
+      EQE.toast("Kein Schreibrecht für den Ordner erteilt – nichts geschrieben. Nochmal speichern und die Erlaubnis bestätigen (oder „Projektordner verbinden…“ neu wählen).", true);
+      return null;
+    }
     rootHandle = root;
 
     const rel = (p) => {
@@ -995,7 +1037,7 @@ window.EQE = window.EQE || {};
   /** Dateien in den verbundenen lokalen Projektordner schreiben (files: [{path: relativ zum Ordner, data: String|ArrayBuffer}]). */
   async function writeLocal(files) {
     if (!rootHandle || !files.length) return 0;
-    if (rootHandle.requestPermission && (await rootHandle.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("Keine Schreibberechtigung für den lokalen Ordner.");
+    if (!(await ensureWrite(rootHandle))) throw new Error("Keine Schreibberechtigung für den lokalen Ordner.");
     let n = 0;
     for (const f of files) {
       const segs = f.path.split("/").filter((x) => x);
