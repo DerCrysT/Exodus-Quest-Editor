@@ -483,3 +483,8 @@ input.invalid, select.invalid { border-color: var(--danger); }
 .xcp-bl { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .xcp-bv { display: block; height: 10px; background: var(--accent-dim); border-radius: 2px; }
 .xcp-sortable { cursor: pointer; }
+
+/* ---- Lade-Anzeige für lange Vorgänge ---- */
+.eqe-busy { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 9999; display: flex; align-items: center; gap: 10px; background: var(--bg-panel); border: 1px solid var(--accent-dim); color: var(--text); padding: 10px 16px; border-radius: var(--radius); box-shadow: 0 4px 20px rgba(0,0,0,0.6); max-width: 90vw; font-size: 13px; }
+.eqe-spin { width: 14px; height: 14px; border: 2px solid var(--border-light); border-top-color: var(--accent); border-radius: 50%; animation: eqe-rot 0.8s linear infinite; flex: none; }
+@keyframes eqe-rot { to { transform: rotate(360deg); } }

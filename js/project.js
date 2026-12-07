@@ -552,8 +552,21 @@ window.EQE = window.EQE || {};
     const counts = {};
     KINDS.forEach((k) => (counts[k] = 0));
     const result = { counts, replaced: 0, unknown: [], errors: [], configs: 0 };
+    const busy = EQE.busy ? EQE.busy("Dateien werden geladen …") : null;
+    let idx = 0;
+    let lastTick = Date.now();
+    try {
     for (const e of entries) {
       const name = e.path || e.file.name;
+      idx++;
+      if (busy) {
+        const big = /\.pbo$/i.test(name);
+        busy.update("Lade " + idx + " / " + entries.length + ": " + name.split("/").pop() + (big ? " (PBO – große Dateien brauchen beim ersten Mal etwas, danach geht es schnell)" : ""));
+        if (big || Date.now() - lastTick > 40) {
+          await EQE.tick();
+          lastTick = Date.now();
+        }
+      }
       if (EQE.XcpLoot && /(^|\/)XCP_Loot_System\/.*\.c$/i.test(name)) {
         EQE.XcpLoot.ingestPositions(name, await e.file.text());
         continue;
@@ -606,9 +619,14 @@ window.EQE = window.EQE || {};
       }
     }
     if (result.configs && EQE.Cfg) {
+      if (busy) busy.update("Klassen und Vererbung werden aufgebaut …");
+      await EQE.tick();
       EQE.Cfg.rebuild();
       if (EQE.Overrides) EQE.Overrides.afterIngest();
       if (EQE.GasMask) EQE.GasMask.afterIngest();
+    }
+    } finally {
+      if (busy) busy.done();
     }
     return result;
   }
@@ -1117,7 +1135,12 @@ window.EQE = window.EQE || {};
     }
     rootHandle = dir;
     const entries = [];
-    await walkHandle(dir, dir.name + "/", entries);
+    const scan = EQE.busy ? EQE.busy("Ordner wird durchsucht …") : null;
+    try {
+      await walkHandle(dir, dir.name + "/", entries);
+    } finally {
+      if (scan) scan.done();
+    }
     const r = await readEntries(entries);
     EQE.toast(summary(r) + " – Ordner verbunden, Speichern schreibt direkt dorthin.", !KINDS.some((k) => r.counts[k]));
     emit({ type: "ingest", result: r });

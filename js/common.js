@@ -322,6 +322,21 @@ window.EQE = window.EQE || {};
     setTimeout(() => t.remove(), 3200);
   };
 
+  /** Dauerhafte „Wird geladen …“-Anzeige unten (für lange Vorgänge). Rückgabe: {update(text), done()} */
+  EQE.busy = function (text) {
+    const bar = h("div", { class: "eqe-busy" }, [h("span", { class: "eqe-spin" }), h("span", { class: "eqe-busy-text", text: text })]);
+    document.body.appendChild(bar);
+    return {
+      update: (t) => {
+        const el = bar.querySelector(".eqe-busy-text");
+        if (el) el.textContent = t;
+      },
+      done: () => bar.remove(),
+    };
+  };
+  /** Kurz an den Browser abgeben, damit die Anzeige sich aktualisiert. */
+  EQE.tick = () => new Promise((r) => setTimeout(r, 0));
+
   // ---------------------------------------------------------------- Zwischenablage / Download
   EQE.copyText = function (text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
