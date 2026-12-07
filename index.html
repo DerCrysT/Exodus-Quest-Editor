@@ -165,7 +165,7 @@
 
       <h2>Config: Overrides &amp; PDA</h2>
       <p><strong>Overrides:</strong> <code>config.cpp</code>, <code>config.bin</code> oder <code>.pbo</code>-Dateien laden (aus dem Projektordner oder z.&nbsp;B. <code>DayZServer/addons</code> für Vanilla-Basisklassen). Das Tool sortiert alle Klassen vor (Kleidung nach Slot, Essen &amp; Trinken, Waffen, Magazine, Munition &hellip;). Klasse anklicken und Größe, Cargo, Schutz, Haltbarkeit, Nährwerte u.&nbsp;v.&nbsp;m. ändern; mit Häkchen mehrere Klassen auf einmal bearbeiten (z.&nbsp;B. Schutz &times;&nbsp;0,8).
-         Gespeichert wird nur, was du geändert hast, in <code>Exodus_Overrides/Exodus_Overrides/config.cpp</code> (mit <code>$PBOPREFIX$.txt</code>). Texturen (paa/rvmat) werden bewusst ignoriert.</p>
+         Gespeichert wird nur, was du geändert hast, in <code>Exodus_Overrides/Exodus_Overrides/config.cpp</code> (mit <code>$PBOPREFIX$.txt</code>). Texturen (paa/rvmat) werden bewusst ignoriert. Bei Waffen zeigt der Block „Schaden (Berechnung)“, welche Munition die Waffe nimmt und wie viel Schaden sie bei der eingestellten Mündungsgeschwindigkeit macht (Basisschaden × min(1, Geschwindigkeit ÷ Schadensschwelle), inklusive Entfernung). Dafür die Vanilla-PBOs weapon_magazines, weapons_projectiles und die Waffen-PBOs laden.</p>
       <p><strong>PDA:</strong> <code>Fraktionsleader.json</code> (Fraktionen mit Leader, Spawn, Mitgliederlimit, Start-Ausrüstung, Avatar-Gruppen) und <code>LonerSpawn.json</code> (Spawn, Standard-Kit und Premium-Kits mit verschachtelter Ausrüstung). Mit geladenen Configs gibt es Klassenvorschläge, Slot-Anzeige und Warnungen.</p>
 
       <h2>Quelle</h2>

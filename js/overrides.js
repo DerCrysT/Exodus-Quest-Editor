@@ -143,6 +143,7 @@
     { id: "reloadAction", group: "weapon", label: "Nachlade-Aktion", type: "text", path: "reloadAction" },
     { id: "recoilModifier", group: "weapon", label: "Rückstoß-Faktor", type: "trio", path: "recoilModifier", labels: ["X", "Y", "Z"], help: "1 = Standard; kleiner = weniger Rückstoß." },
     { id: "swayModifier", group: "weapon", label: "Schwanken-Faktor", type: "trio", path: "swayModifier", labels: ["X", "Y", "Z"], help: "1 = Standard." },
+    { id: "initSpeedMultiplier", group: "weapon", label: "Mündungsgeschwindigkeit-Faktor", type: "float", path: "initSpeedMultiplier", help: "Multipliziert die Anfangsgeschwindigkeit (initSpeed) der Munition. Mehr Tempo = mehr Schaden, solange die Kugel unter der Schadensschwelle der Munition liegt (siehe Berechnung unten); darüber wird der Schaden nicht größer, nur die Flugbahn flacher." },
     { id: "dispersion", group: "weapon", label: "Streuung", type: "float", path: "dispersion" },
     { id: "distanceZoomMin", group: "weapon", label: "Zoom min. (m)", type: "int", path: "distanceZoomMin" },
     { id: "distanceZoomMax", group: "weapon", label: "Zoom max. (m)", type: "int", path: "distanceZoomMax" },
@@ -231,6 +232,7 @@
   const changeListeners = [];
   function changed() {
     persist();
+    if (refs.weaponCalc) refs.weaponCalc();
     changeListeners.forEach((f) => f());
     if (EQE.Project && EQE.Project.notify) EQE.Project.notify();
   }
@@ -1213,8 +1215,104 @@
       }
       blocks.push(EQE.section(g.title, g.hint, nodes, { collapsed: false }));
     });
+    refs.weaponCalc = null;
+    if (ctx.section === "CfgWeapons") {
+      const host = h("div", {});
+      const upd = () => {
+        clear(host);
+        const box = EQE.MPKit && EQE.MPKit.calcBox(weaponDamageRows(entry));
+        if (box) host.appendChild(box);
+      };
+      refs.weaponCalc = upd;
+      upd();
+      blocks.push(EQE.section("Schaden (Berechnung)", "Welche Munition die Waffe nimmt und wie viel Schaden sie damit anrichtet", [host], { collapsed: false }));
+    }
     blocks.forEach((b) => refs.editor.appendChild(b));
     refs.editor.appendChild(h("div", { class: "help", text: "Alles, was hier nicht auftaucht, findest du im Tab „Alle Werte“. Werte, die du auf den geerbten Wert zurückstellst, werden nicht in die Override-Config geschrieben." }));
+  }
+
+  // --- Schadensberechnung einer Waffe (Munition aus Magazin, Geschwindigkeit, Schadensschwelle)
+  /**
+   * DayZ-Modell (aus der Community/den Configs abgeleitet, nicht offiziell bestätigt):
+   *   Mündungsgeschwindigkeit v0 = initSpeed (Munition) × initSpeedMultiplier (Waffe)
+   *   Schadensschwelle           = typicalSpeed × defaultDamageOverride (erster Wert, sonst 1)
+   *   Schaden                    = Basisschaden × min(1, v / Schwelle)
+   *   Geschwindigkeit nach s m   ≈ v0 · e^(airFriction · s)
+   * Nicht enthalten: Trefferzone, Rüstung, Splitter/Abpraller.
+   */
+  function weaponDamageRows(entry) {
+    const K = EQE.MPKit;
+    const out = [];
+    const num = (v) => {
+      if (v === undefined || String(v).trim() === "") return NaN;
+      const n = Cfg.num(Cfg.unquote(v));
+      return Number.isFinite(n) ? n : NaN;
+    };
+    // Magazine; Repetierer/Flinten ohne Magazin nutzen die einzeln ladbare Munition (chamberableFrom)
+    let mags = (curArray(entry, "magazines") || []).map(Cfg.unquote);
+    if (!mags.length) mags = (curArray(entry, "chamberableFrom") || []).map(Cfg.unquote);
+    const mult = num(curScalar(entry, "initSpeedMultiplier"));
+    const mul = Number.isFinite(mult) ? mult : 1;
+    if (!mags.length) {
+      out.push(K.warn("Die Waffe hat weder Magazine (magazines) noch einzeln ladbare Munition (chamberableFrom) – die Munition ist unbekannt."));
+      return out;
+    }
+    const seen = new Set();
+    let shown = 0;
+    mags.forEach((mn) => {
+      const me = Cfg.getEntry("CfgMagazines", mn);
+      if (!me) {
+        if (shown < 3) out.push(K.warn("Magazin „" + mn + "“ ist nicht geladen (Vanilla-PBO weapon_magazines.pbo bzw. die Mod-Config laden)."));
+        return;
+      }
+      const ammoName = Cfg.unquote(Cfg.effScalar(me, "ammo") || "");
+      if (!ammoName || seen.has(ammoName)) return;
+      seen.add(ammoName);
+      if (shown >= 4) return;
+      shown++;
+      const ae = Cfg.getEntry("CfgAmmo", ammoName);
+      if (!ae) {
+        out.push(K.warn("Munition „" + ammoName + "“ (Magazin " + mn + ") ist nicht geladen (Vanilla-PBO weapons_projectiles.pbo bzw. die Mod-Config laden)."));
+        return;
+      }
+      const sc = (p) => num(Cfg.effScalar(ae, p));
+      const initSpeed = sc("initSpeed");
+      const typical = sc("typicalSpeed");
+      const friction = sc("airFriction");
+      const pellets = Math.max(1, sc("projectilesCount") || 1);
+      const dmgH = sc("DamageApplied/Health/damage");
+      const dmgB = sc("DamageApplied/Blood/damage");
+      const dmgS = sc("DamageApplied/Shock/damage");
+      const ov = (Cfg.effArray(ae, "DamageApplied/defaultDamageOverride") || []).join(" ").match(/-?[\d.]+/);
+      const over = ov && Number.isFinite(Number(ov[0])) && Number(ov[0]) > 0 ? Number(ov[0]) : 1;
+      out.push(K.head("Magazin " + mn + " → Munition " + ammoName));
+      if (![initSpeed, typical, dmgH].every(Number.isFinite)) {
+        out.push(K.warn("Für diese Munition fehlen initSpeed/typicalSpeed/Schaden in den geladenen Configs."));
+        return;
+      }
+      const v0 = initSpeed * mul;
+      const thr = typical * over;
+      const factorAt = (d) => {
+        const v = v0 * Math.exp((Number.isFinite(friction) ? friction : 0) * d);
+        return { v: v, f: Math.min(1, v / thr) };
+      };
+      const f0 = factorAt(0);
+      out.push(K.row("Mündungsgeschwindigkeit", K.fmt(v0, 0) + " m/s", "initSpeed " + K.fmt(initSpeed, 0) + " × Waffenfaktor " + K.fmt(mul, 2)));
+      out.push(K.row("Schadensschwelle", K.fmt(thr, 0) + " m/s", "typicalSpeed " + K.fmt(typical, 0) + " × Override " + K.fmt(over, 2) + " – ab dieser Geschwindigkeit gilt der volle Schaden"));
+      out.push(K.row("Schaden-Anteil an der Mündung", K.fmt(f0.f * 100, 1) + " %", f0.f >= 1 ? "voller Basisschaden (mehr Tempo bringt keinen Mehrschaden)" : "unter der Schwelle: Schaden = Basis × " + K.fmt(f0.f, 3) + " – mehr Tempo würde ihn bis zur Schwelle erhöhen"));
+      const hit = dmgH * f0.f;
+      out.push(K.row("Leben-Schaden pro Treffer", K.fmt(hit, 1), "Basis " + K.fmt(dmgH, 0) + (pellets > 1 ? " je Schrotkugel × " + pellets + " Kugeln = " + K.fmt(hit * pellets, 0) + " bei vollem Treffer" : "") + (Number.isFinite(dmgB) ? " · Blut " + K.fmt(dmgB * f0.f, 0) : "") + (Number.isFinite(dmgS) ? " · Schock " + K.fmt(dmgS * f0.f, 0) : "")));
+      const total = hit * pellets;
+      if (total > 0) out.push(K.row("Treffer bis zum Tod (100 HP)", String(Math.ceil(100 / total)), "ohne Trefferzone, Rüstung und Entfernung"));
+      const dist = [50, 100, 200, 400].map((d) => {
+        const r = factorAt(d);
+        return d + " m: " + K.fmt(dmgH * r.f, 1);
+      });
+      out.push(K.row("Schaden nach Entfernung", dist.join(" · "), Number.isFinite(friction) ? "Geschwindigkeit sinkt mit airFriction " + K.fmt(friction, 5) + " (Näherung v·e^(airFriction·m))" : "airFriction unbekannt – ohne Tempoverlust gerechnet"));
+    });
+    if (!shown && !out.length) out.push(K.warn("Keine Munition ermittelbar."));
+    out.push(K.head("Hinweis: Näherung nach dem bekannten DayZ-Modell (Schaden = Basis × min(1, Geschwindigkeit ÷ Schwelle)); Trefferzonen, Rüstung und Abpraller sind nicht eingerechnet."));
+    return out;
   }
 
   function armorMatrix(entry) {
