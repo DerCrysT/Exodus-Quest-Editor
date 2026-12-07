@@ -1162,17 +1162,22 @@ window.EQE = window.EQE || {};
     } catch (e) {
       return; // abgebrochen
     }
-    rootHandle = dir;
-    const entries = [];
-    const scan = EQE.busy ? EQE.busy("Ordner wird durchsucht …") : null;
+    const scan = EQE.busy ? EQE.busy("Ordner „" + dir.name + "“ wird durchsucht …") : null;
     try {
+      const entries = [];
       await walkHandle(dir, dir.name + "/", entries);
+      if (scan) scan.update(entries.length + " Dateien gefunden – werden eingelesen …");
+      await EQE.tick();
+      rootHandle = dir;
+      const r = await readEntries(entries);
+      EQE.toast(summary(r) + " – Ordner verbunden, Speichern schreibt direkt dorthin.", !KINDS.some((k) => r.counts[k]) && !r.configs);
+      emit({ type: "ingest", result: r });
+    } catch (e) {
+      console.error(e);
+      EQE.toast("Ordner konnte nicht geladen werden: " + (e && e.message ? e.message : e), true);
     } finally {
       if (scan) scan.done();
     }
-    const r = await readEntries(entries);
-    EQE.toast(summary(r) + " – Ordner verbunden, Speichern schreibt direkt dorthin.", !KINDS.some((k) => r.counts[k]));
-    emit({ type: "ingest", result: r });
   }
 
   function pick(folder) {
@@ -1197,16 +1202,21 @@ window.EQE = window.EQE || {};
   }
 
   async function ingestDrop(dataTransfer) {
+    // WICHTIG: Die Einträge der DataTransfer-Liste müssen SYNCHRON (vor dem ersten await) eingesammelt werden –
+    // danach leert der Browser sie, und es würden „keine passenden Dateien“ gefunden.
+    const its = Array.from(dataTransfer.items || []);
+    const fsEntries = its.map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).filter((x) => x);
+    const looseFiles = Array.from(dataTransfer.files || []);
+    const handleP = its.length === 1 && its[0].getAsFileSystemHandle ? its[0].getAsFileSystemHandle() : null;
     try {
-      const its = Array.from(dataTransfer.items || []);
-      if (its.length === 1 && its[0].getAsFileSystemHandle) {
-        const hd = await its[0].getAsFileSystemHandle();
-        if (hd && hd.kind === "directory") rootHandle = hd;
-      }
+      const hd = handleP ? await handleP : null;
+      if (hd && hd.kind === "directory") rootHandle = hd;
     } catch (e) {
       /* kein Handle – dann beim Speichern nachfragen */
     }
-    const entries = await entriesFromDrop(dataTransfer);
+    let entries = [];
+    for (const en of fsEntries) entries.push(...(await readDirEntry(en, "")));
+    if (!entries.length) entries = entriesFromFileList(looseFiles);
     const r = await readEntries(entries);
     EQE.toast(summary(r), !KINDS.some((k) => r.counts[k]));
     emit({ type: "ingest", result: r });

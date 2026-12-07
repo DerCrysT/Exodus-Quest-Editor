@@ -161,8 +161,9 @@ window.EQE = window.EQE || {};
   /** Liest den PBO-Header und gibt alle Einträge samt Datenposition zurück. */
   async function readPboHeader(file) {
     let size = 64 * 1024;
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const buf = await readSlice(file, 0, Math.min(size, file.size));
+    for (let attempt = 0; attempt < 6; attempt++) {
+      // Header über 64 MB gibt es nicht – verschlüsselte/kaputte PBOs nicht komplett in den Speicher laden
+      const buf = await readSlice(file, 0, Math.min(size, file.size, 64 * 1024 * 1024));
       try {
         return parseHeader(buf);
       } catch (e) {
