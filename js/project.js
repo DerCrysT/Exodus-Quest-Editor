@@ -464,6 +464,10 @@ window.EQE = window.EQE || {};
         if (!questIds.has(q)) push("warn", it, "Verkettete Quest '" + q + "' existiert nicht im Projekt.");
       });
       const spawnIds = new Set((j.Spawns || []).map((s) => s.SpawnId));
+      const usedSpawns = new Set((j.Objectives || []).filter((o) => o.Type === "Kill" && o.Params && o.Params.SpawnId).map((o) => o.Params.SpawnId));
+      spawnIds.forEach((sid) => {
+        if (sid && !usedSpawns.has(sid)) push("warn", it, "Spawn '" + sid + "' wird nie gespawnt: kein Kill-Objective nennt ihn unter Params → SpawnId.");
+      });
       (j.Objectives || []).forEach((o) => {
         const p = o.Params || {};
         if (p.StashId) {

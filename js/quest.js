@@ -161,7 +161,7 @@ window.EQE = window.EQE || {};
       )
     );
 
-    form.appendChild(section("Spawns (optional)", "Gegner-/Objekt-Gruppen für Kill-/Action-Objectives", [buildSpawnsList(d)], { collapsed: d.Spawns.length === 0 }));
+    form.appendChild(section("Spawns (optional)", "Gegner-Gruppen; gespawnt wird eine Gruppe nur, wenn ein Kill-Objective sie unter Params → SpawnId nennt", [buildSpawnsList(d)], { collapsed: d.Spawns.length === 0 }));
 
     form.appendChild(section("Rewards", "Belohnung bei Abschluss", [buildRewardsList(d, "Rewards")]));
 

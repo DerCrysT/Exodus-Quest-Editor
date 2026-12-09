@@ -31,7 +31,7 @@ window.EQE = window.EQE || {};
       { key: "CenterY", label: "CenterY", type: "number" },
       { key: "CenterZ", label: "CenterZ", type: "number" },
       { key: "ResetOnLeave", label: "ResetOnLeave", type: "bool", help: "Braucht Radius/Center: verlässt der Spieler den Kreis, setzt sich der Fortschritt zurück." },
-      { key: "SpawnId", label: "SpawnId", type: "text", ref: "spawn", help: "Optional: nur Gegner dieser Spawn-Gruppe der Quest zählen." },
+      { key: "SpawnId", label: "SpawnId", type: "text", ref: "spawn", help: "Welche Spawn-Gruppe (Abschnitt „Spawns“ dieser Quest) für dieses Objective gespawnt werden soll. Nur ein Kill-Objective mit SpawnId löst den Spawn aus; dann zählen auch nur diese Gegner." },
       { key: "KillMethod", label: "KillMethod", type: "select", options: ["", "Any", "Melee", "Ranged"], help: "Default Any." },
       { key: "WeaponClass", label: "WeaponClass", type: "text", help: "Optional, mehrere Komma-getrennt möglich." },
     ],
