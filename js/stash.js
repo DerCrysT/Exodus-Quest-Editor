@@ -102,14 +102,14 @@ window.EQE = window.EQE || {};
 
   function buildOutput(d) {
     const out = { StashId: d.StashId || "" };
-    if (d.Mode && d.Mode !== DEFAULTS.Mode) out.Mode = d.Mode;
-    if (d.Mode !== "Ground" && d.ClassName && d.ClassName !== DEFAULTS.ClassName) out.ClassName = d.ClassName;
-    else if (d.Mode === "Hidden") delete out.ClassName;
-    if (d.Mode === "Ground" && d.Spread !== undefined && d.Spread !== DEFAULTS.Spread) out.Spread = d.Spread;
+    // Standardwerte immer schreiben, damit die Datei nicht vom Einlese-Verhalten des Mods abhaengt.
+    out.Mode = d.Mode || DEFAULTS.Mode;
+    if (out.Mode === "Container") out.ClassName = d.ClassName || DEFAULTS.ClassName;
+    if (out.Mode === "Ground") out.Spread = d.Spread === undefined || d.Spread === "" ? DEFAULTS.Spread : d.Spread;
     out.Position = d.Position || "";
     if (d.Rotation) out.Rotation = d.Rotation;
-    if (d.ActivationRadius !== undefined && d.ActivationRadius !== DEFAULTS.ActivationRadius) out.ActivationRadius = d.ActivationRadius;
-    if (d.DespawnRadius !== undefined && d.DespawnRadius !== DEFAULTS.DespawnRadius) out.DespawnRadius = d.DespawnRadius;
+    out.ActivationRadius = d.ActivationRadius || DEFAULTS.ActivationRadius;
+    out.DespawnRadius = d.DespawnRadius || DEFAULTS.DespawnRadius;
     if (d.Inventory && d.Inventory.length) out.Inventory = d.Inventory.slice();
     return out;
   }

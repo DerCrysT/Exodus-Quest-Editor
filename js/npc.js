@@ -173,7 +173,7 @@ window.EQE = window.EQE || {};
     if (out.Mode === "NPC") out.ClassName = d.ClassName || "";
     out.Position = d.Position || "";
     if (d.Rotation) out.Rotation = d.Rotation;
-    if (d.InteractionRadius && d.InteractionRadius !== 2.5) out.InteractionRadius = d.InteractionRadius;
+    out.InteractionRadius = d.InteractionRadius || 2.5;
     if (d.Animation) out.Animation = d.Animation;
     if (d.Clothing.length) out.Clothing = d.Clothing.slice();
     if (d.Equipment.length) out.Equipment = d.Equipment.slice();
@@ -182,7 +182,7 @@ window.EQE = window.EQE || {};
     if (d.DailyPool.length) {
       out.DailyPool = d.DailyPool.slice();
       out.DailyCount = d.DailyCount;
-      if (d.DailyLifetimeSeconds !== 259200) out.DailyLifetimeSeconds = d.DailyLifetimeSeconds;
+      out.DailyLifetimeSeconds = d.DailyLifetimeSeconds || 259200;
       if (d.DailyReplaceOnComplete) out.DailyReplaceOnComplete = true;
     }
     const cleanLink = (l) => {

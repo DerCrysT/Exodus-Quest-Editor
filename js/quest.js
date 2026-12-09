@@ -620,8 +620,9 @@ window.EQE = window.EQE || {};
       return o;
     }
     if (r.ClassName) o.ClassName = r.ClassName;
-    if (r.Amount !== undefined && r.Amount !== 1) o.Amount = r.Amount;
-    if (r.Quantity !== undefined && r.Quantity !== -1) o.Quantity = r.Quantity;
+    // Standardwerte immer schreiben: der Mod liest fehlende Zahlen in Listen-Eintraegen sonst als 0 (Amount 0 = nichts).
+    o.Amount = r.Amount === undefined || r.Amount === "" ? 1 : r.Amount;
+    o.Quantity = r.Quantity === undefined || r.Quantity === "" ? -1 : r.Quantity;
     if (r.DisplayValue) o.DisplayValue = r.DisplayValue;
     if (r.Attachments && r.Attachments.length) o.Attachments = r.Attachments.slice();
     return o;
@@ -680,7 +681,7 @@ window.EQE = window.EQE || {};
       out.Spawns = d.Spawns.map((s) => {
         const ss = { SpawnId: s.SpawnId || "", ClassName: s.ClassName || "", Positions: (s.Positions || []).slice() };
         Object.keys(SPAWN_DEFAULTS).forEach((k) => {
-          if (s[k] !== undefined && s[k] !== SPAWN_DEFAULTS[k]) ss[k] = s[k];
+          ss[k] = s[k] === undefined || s[k] === "" ? SPAWN_DEFAULTS[k] : s[k];
         });
         if (s.Respawn) ss.Respawn = true;
         return ss;
