@@ -140,6 +140,13 @@
     EQE.Project.on(updateCount);
     updateCount();
 
+    // Neuladen verwirft ungespeicherte Änderungen (siehe common.js) – vorher nachfragen.
+    window.addEventListener("beforeunload", (e) => {
+      if (EQE.Project.changedCount() === 0) return;
+      e.preventDefault();
+      e.returnValue = "";
+    });
+
     // Nach dem Laden von Dateien zur Projekt-Übersicht springen
     EQE.Project.on((ev) => {
       if (ev.type === "ingest") switchTab("project");

@@ -7,6 +7,18 @@ window.EQE = window.EQE || {};
 (function (EQE) {
   "use strict";
 
+  // ---------------------------------------------------------------- Neustart ohne alte Änderungen
+  // Nach dem Neuladen der Seite wird der Projektordner ohnehin neu eingelesen; der gemerkte Bearbeitungsstand
+  // (Projekt, Löschliste, Overrides, Gasmasken) würde sonst gegen die frisch geladenen Dateien als "geändert" zählen.
+  // Muss vor project.js/overrides.js/gasmask.js laufen (Reihenfolge in index.html).
+  ["eqe:project:v1", "eqe:deleted:v1", "eqe:overrides:v1", "eqe:gasmask:v1"].forEach((k) => {
+    try {
+      localStorage.removeItem(k);
+    } catch (e) {
+      /* privater Modus o.ä. – egal */
+    }
+  });
+
   // ---------------------------------------------------------------- DOM-Hilfsfunktion
   function h(tag, attrs, children) {
     attrs = attrs || {};

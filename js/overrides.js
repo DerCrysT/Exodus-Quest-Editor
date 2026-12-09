@@ -516,10 +516,13 @@
   function writablePath(p) {
     return String(p || "").replace(/\.pbo\//i, "/").replace(/config\.bin$/i, "config.cpp");
   }
+  let importedText = null; // zuletzt übernommener Text der Exodus_Overrides-Config
   function importExisting(src) {
     state.existingPath = writablePath(src.path);
     const text = src.text;
-    if (text === state.baseline) return;
+    // Dieselbe Datei nicht bei jedem weiteren Einlesen erneut übernehmen (baseline kann unsere eigene Ausgabe sein).
+    if (text === state.baseline || text === importedText) return;
+    importedText = text;
     const hasLocal = Object.keys(state.edits).length > 0;
     state.baseline = text;
     if (!hasLocal) {
@@ -552,6 +555,8 @@
         });
       });
       state.edits = edits;
+      // Frisch aus der Datei übernommen = nichts geändert (auch wenn die Datei anders formatiert ist als unsere Ausgabe).
+      state.baseline = generate();
     }
     persist();
   }
