@@ -181,15 +181,31 @@
   async function push() {
     const plan = P().repoPlan();
     const root = plan.rootName || rootOf();
-    if (!plan.writes.length && !plan.dels.length) {
-      EQE.toast("Nichts zu pushen – es gibt keine Änderungen.", true);
-      return;
-    }
+    // Auch Dateien, die schon lokal gespeichert (oder als ZIP geladen) wurden, gehören in den Push: Sie gelten im
+    // Editor nicht mehr als geändert, weichen aber vom Stand des letzten Pulls/Pushs ab.
+    const planned = new Set(plan.writes.map((w) => w.path.toLowerCase()));
+    const others = P().allWrites().filter((w) => !planned.has(w.path.toLowerCase()));
+    const pending = new Set(P().pushPendingList().map((p) => p.toLowerCase()));
     setStatus("Prüfe das Repository …");
     const hd = await head();
     const remote = await listTree(hd.tree);
     const writes = [];
     const conflicts = [];
+    for (const w of others) {
+      const rp = stripRoot(w.path, root);
+      const sha = await gitSha(w.text);
+      const r = remote[rp];
+      if (r && r.sha === sha) continue; // schon im Repository
+      if (!r && !pending.has(w.path.toLowerCase())) continue; // neue Datei nur, wenn du sie im Editor gespeichert hast
+      if (r && (base[rp] === undefined || base[rp] === sha)) continue; // nicht von dir geändert (evtl. vom Partner)
+      if (r && base[rp] !== r.sha) conflicts.push(rp);
+      writes.push({ w: w, rp: rp, sha: sha, same: false });
+    }
+    if (!plan.writes.length && !plan.dels.length && !writes.length) {
+      EQE.toast("Nichts zu pushen – es gibt keine Änderungen.", true);
+      setStatus("Nichts zu pushen.");
+      return;
+    }
     for (const w of plan.writes) {
       const rp = stripRoot(w.path, root);
       const sha = await gitSha(w.text);
@@ -203,8 +219,10 @@
     }
     const dels = plan.dels.map((d) => ({ d: d, rp: stripRoot(d.path, root) })).filter((x) => remote[x.rp]);
     const real = writes.filter((x) => !x.same);
+    const donePaths = writes.map((x) => x.w.path).concat(plan.dels.map((d) => d.path));
     if (!real.length && !dels.length) {
       P().repoFinish(plan.writes, plan.dels);
+      P().pushFinish(donePaths);
       setStatus("Bereits auf dem neuesten Stand – das Repository enthält schon genau diese Dateien.");
       return;
     }
@@ -242,6 +260,7 @@
       }
     }
     P().repoFinish(plan.writes, plan.dels);
+    P().pushFinish(donePaths);
     setStatus("Push fertig: Commit " + c.sha.slice(0, 7) + " – " + real.length + " Datei(en)" + (dels.length ? ", " + dels.length + " gelöscht" : "") + ".");
   }
 

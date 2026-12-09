@@ -39,6 +39,49 @@ window.EQE = window.EQE || {};
   let deleted = [];
   const listeners = [];
   let persistTimer = null;
+  /**
+   * Lokal gespeichert (Ordner/ZIP), aber noch nicht zu GitHub gepusht: Pfade für die Checkliste und
+   * Erweiterungs-Dateien (Overrides …) samt Text, damit ein späterer Push sie noch kennt. Bleibt über Neuladen erhalten.
+   */
+  const PUSH_KEY = "eqe:pushpending:v1";
+  let pushPending = { paths: [], extras: [], dels: [] };
+  try {
+    const s = JSON.parse(localStorage.getItem(PUSH_KEY) || "null");
+    if (s && Array.isArray(s.paths)) pushPending = { paths: s.paths, extras: s.extras || [], dels: s.dels || [] };
+  } catch (e) {
+    /* egal */
+  }
+  function savePushPending() {
+    try {
+      localStorage.setItem(PUSH_KEY, JSON.stringify(pushPending));
+    } catch (e) {
+      /* egal */
+    }
+  }
+  /** Nach lokalem Speichern/ZIP: diese Schreibvorgänge und Löschungen stehen noch zum Push an. */
+  function markPushPending(writes, dels) {
+    const lc = (p) => p.toLowerCase();
+    writes.forEach((w) => {
+      if (!pushPending.paths.some((p) => lc(p) === lc(w.path))) pushPending.paths.push(w.path);
+      if (!w.group || !w.group.length) {
+        pushPending.extras = pushPending.extras.filter((x) => lc(x.path) !== lc(w.path));
+        pushPending.extras.push({ path: w.path, text: w.text });
+      }
+    });
+    (dels || []).forEach((d) => {
+      if (!pushPending.dels.some((x) => lc(x.path) === lc(d.path))) pushPending.dels.push({ path: d.path, rel: d.rel, kind: d.kind });
+    });
+    savePushPending();
+  }
+  /** Nach einem Push: erledigte Pfade aus der Liste nehmen. */
+  function pushFinish(paths) {
+    const done = new Set(paths.map((p) => p.toLowerCase()));
+    pushPending.paths = pushPending.paths.filter((p) => !done.has(p.toLowerCase()));
+    pushPending.extras = pushPending.extras.filter((x) => !done.has(x.path.toLowerCase()));
+    pushPending.dels = pushPending.dels.filter((x) => !done.has(x.path.toLowerCase()));
+    savePushPending();
+    emit({ type: "pushed" });
+  }
   let warnedQuota = false;
 
   function emit(what) {
@@ -1015,6 +1058,8 @@ window.EQE = window.EQE || {};
     let okD = 0;
     const errors = [];
     const failedDel = new Set();
+    const okWrites = [];
+    const okDels = [];
     for (const w of writes) {
       try {
         const segs = rel(w.path);
@@ -1031,6 +1076,7 @@ window.EQE = window.EQE || {};
           it.path = w.path;
         });
         if (w.onDone) w.onDone();
+        okWrites.push(w);
         okW++;
       } catch (e) {
         errors.push(w.path + ": " + (e && e.message));
@@ -1042,9 +1088,13 @@ window.EQE = window.EQE || {};
         const name = segs.pop();
         const dir = await dirFor(root, segs, false);
         await dir.removeEntry(name);
+        okDels.push(d);
         okD++;
       } catch (e) {
-        if (e && e.name === "NotFoundError") okD++; // schon weg
+        if (e && e.name === "NotFoundError") {
+          okDels.push(d);
+          okD++; // schon weg
+        }
         else {
           failedDel.add(d.path);
           errors.push(d.path + ": " + (e && e.message));
@@ -1052,6 +1102,7 @@ window.EQE = window.EQE || {};
       }
     }
     deleted = deleted.filter((d) => failedDel.has(d.path));
+    markPushPending(okWrites, okDels);
     persist();
     emit({ type: "saved" });
     EQE.toast(okW + " geschrieben, " + okD + " gelöscht" + (errors.length ? " – " + errors.length + " Fehler: " + errors[0] : "."), errors.length > 0);
@@ -1066,7 +1117,13 @@ window.EQE = window.EQE || {};
     const traders = byKind("trader");
     if (traders.length && traders.some(isChanged)) writes.push({ group: traders, path: targetPath(traders[0]), text: JSON.stringify({ Traders: traders.map((t) => t.json) }, null, 2) + "\n" });
     extras.forEach((x) => x.fileWrites({ rootName: rootName }).forEach((w) => writes.push({ group: [], path: w.path, text: w.text, onDone: w.onDone })));
-    return { rootName: rootName, writes: writes, dels: pendingDeletes() };
+    // Lokal schon gespeichert, aber noch nicht gepusht (Erweiterungen und Löschungen kennt der Push sonst nicht mehr)
+    const has = new Set(writes.map((w) => w.path.toLowerCase()));
+    pushPending.extras.forEach((x) => !has.has(x.path.toLowerCase()) && writes.push({ group: [], path: x.path, text: x.text }));
+    const dels = pendingDeletes();
+    const hasDel = new Set(dels.map((d) => d.path.toLowerCase()));
+    pushPending.dels.forEach((d) => !hasDel.has(d.path.toLowerCase()) && dels.push(d));
+    return { rootName: rootName, writes: writes, dels: dels };
   }
   /** Nach erfolgreichem Push: Dateien als gespeichert markieren, Löschungen abhaken. */
   function repoFinish(writes, dels) {
@@ -1145,6 +1202,7 @@ window.EQE = window.EQE || {};
     // Mit dem Download gelten die Änderungen als gespeichert (wie nach "In Projektordner speichern"), auch die Löschliste.
     const plan = repoPlan();
     repoFinish(plan.writes, plan.dels);
+    markPushPending(plan.writes, plan.dels);
     EQE.toast(r.count + " Datei(en) exportiert und als gespeichert markiert" + (r.deletes ? ", " + r.deletes + " zum Löschen (siehe _LOESCHEN.txt / _loeschen.bat im ZIP)." : "."));
   }
 
@@ -1288,6 +1346,15 @@ window.EQE = window.EQE || {};
     XCP_KINDS: XCP_KINDS,
     repoPlan,
     repoFinish,
+    pushFinish,
+    pushPendingList: () => pushPending.paths.slice().concat(pushPending.dels.map((d) => d.path)),
+    /** Alle Projektdateien als Schreibaufträge (auch ungeänderte) – der Push vergleicht sie selbst mit dem Repository. */
+    allWrites: () => {
+      const out = items.filter((i) => i.kind !== "trader").map((it) => ({ group: [it], path: targetPath(it), text: exportText(it) }));
+      const traders = byKind("trader");
+      if (traders.length) out.push({ group: traders, path: targetPath(traders[0]), text: JSON.stringify({ Traders: traders.map((t) => t.json) }, null, 2) + "\n" });
+      return out;
+    },
     ingestEntries,
     writeLocal,
     existsLocal,

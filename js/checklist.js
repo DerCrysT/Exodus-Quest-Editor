@@ -43,6 +43,9 @@
       (packs[name] = packs[name] || []).push(f);
     });
     Object.keys(packs).forEach((n) => (cur["p:" + n] = { type: "pbo", title: n + ".pbo", files: packs[n].sort(), hint: PBOS[n] || "Ordner als PBO packen." }));
+    // Lokal gespeichert, aber noch nicht zu GitHub gepusht (der Push läuft nur über den Push-Knopf)
+    const unpushed = P().pushPendingList ? P().pushPendingList() : [];
+    if (unpushed.length) cur["g:push"] = { type: "push", title: "Änderungen zu GitHub pushen (" + unpushed.length + " Datei(en))", files: unpushed.slice().sort(), hint: "Unter „Dateien & Export“ → GitHub-Abgleich → „Push“." };
     return cur;
   }
 
@@ -60,7 +63,9 @@
       }
     });
     Object.keys(log).forEach((id) => {
-      if (!cur[id]) log[id].pending = false;
+      if (cur[id]) return;
+      log[id].pending = false;
+      if (log[id].type === "push") log[id].done = true; // gepusht = erledigt
     });
     if (!Object.keys(log).some((id) => log[id].type !== "static")) delete log["s:restart"];
     save();
@@ -105,6 +110,7 @@
     const jsons = group("json");
     const dels = group("delete");
     const pbos = group("pbo");
+    const pushes = group("push");
     if (jsons.length) {
       body.appendChild(h("h4", { text: "JSON-Dateien ins Server-Profil hochladen/kopieren (" + jsons.filter(([, e]) => !e.done).length + " offen)" }));
       jsons.forEach(([id, e]) => body.appendChild(row(id, e)));
@@ -119,6 +125,12 @@
         body.appendChild(
           row(id, e, h("div", { class: "small muted" }, [e.hint, h("ul", { class: "cl-files" }, (e.files || []).map((f) => h("li", { class: "mono", text: f })))]))
         )
+      );
+    }
+    if (pushes.length) {
+      body.appendChild(h("h4", { text: "Zu GitHub pushen" }));
+      pushes.forEach(([id, e]) =>
+        body.appendChild(row(id, e, h("div", { class: "small muted" }, [e.hint, h("ul", { class: "cl-files" }, (e.files || []).map((f) => h("li", { class: "mono", text: f })))])))
       );
     }
     const restart = log["s:restart"] || (log["s:restart"] = { type: "static", title: "Server/Mod neu starten bzw. Mod aktualisieren, damit die Änderungen wirken", done: false, pending: true });
