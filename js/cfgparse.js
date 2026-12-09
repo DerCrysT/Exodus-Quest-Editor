@@ -274,7 +274,7 @@ window.EQE = window.EQE || {};
   }
 
   function isOverridePath(path) {
-    return /(^|\/)Exodus_Overrides(\/|$)/i.test(String(path || ""));
+    return /(^|\/)Exodus_Overrides(\.pbo)?(\/|$)/i.test(String(path || ""));
   }
 
   /** Bereits geparsten Klassenbaum als Quelle vormerken (rebuild() danach nicht vergessen). */

@@ -42,7 +42,7 @@
         state.extraAddons = Array.isArray(s.extraAddons) ? s.extraAddons : ["DZ_Data"];
         state.disabledAddons = Array.isArray(s.disabledAddons) ? s.disabledAddons : [];
         state.baseline = s.baseline || "";
-        state.existingPath = s.existingPath || "";
+        state.existingPath = writablePath(s.existingPath || "");
       }
     } catch (e) {
       /* egal */
@@ -512,8 +512,12 @@
   }
 
   // ---------------------------------------------------------------- Bestehende Exodus_Overrides-Config übernehmen
+  /** Aus einer gepackten PBO wird beim Speichern der Quellordner ("X.pbo/" -> "X/"); in eine PBO-Datei kann der Browser nicht schreiben. */
+  function writablePath(p) {
+    return String(p || "").replace(/\.pbo\//i, "/").replace(/config\.bin$/i, "config.cpp");
+  }
   function importExisting(src) {
-    state.existingPath = src.path;
+    state.existingPath = writablePath(src.path);
     const text = src.text;
     if (text === state.baseline) return;
     const hasLocal = Object.keys(state.edits).length > 0;
