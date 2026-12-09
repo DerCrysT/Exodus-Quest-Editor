@@ -1142,7 +1142,10 @@ window.EQE = window.EQE || {};
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 3000);
-    EQE.toast(r.count + " Datei(en) exportiert" + (r.deletes ? ", " + r.deletes + " zum Löschen (siehe _LOESCHEN.txt / _loeschen.bat im ZIP)." : "."));
+    // Mit dem Download gelten die Änderungen als gespeichert (wie nach "In Projektordner speichern"), auch die Löschliste.
+    const plan = repoPlan();
+    repoFinish(plan.writes, plan.dels);
+    EQE.toast(r.count + " Datei(en) exportiert und als gespeichert markiert" + (r.deletes ? ", " + r.deletes + " zum Löschen (siehe _LOESCHEN.txt / _loeschen.bat im ZIP)." : "."));
   }
 
   // ---------------------------------------------------------------- Datei-Dialoge
